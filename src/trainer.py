@@ -1,4 +1,5 @@
 import torch
+from numpy import inf
 
 import src.loss as module_loss
 import src.metric as module_metric
@@ -16,7 +17,22 @@ class Trainer:
         self.len_epoch = len(self.data_loader)
         self.do_validation = self.valid_data_loader is not None
 
-        self.epochs = config['epochs']
+        cfg_trainer = config['trainer']
+        self.epochs = cfg_trainer['epochs']
+        
+        self.monitor = cfg_trainer.get('monitor', 'off')
+
+        if self.monitor == 'off':
+            self.mnt_mode = 'off'
+            self.mnt_best = 0
+        else:
+            self.mnt_mode, self.mnt_metric = self.monitor.split()
+            assert self.mnt_mode in ['min', 'max']
+
+            self.mnt_best = inf if self.mnt_mode == 'min' else -inf
+            self.early_stop = cfg_trainer.get('early_stop', inf)
+            if self.early_stop <= 0:
+                self.early_stop = inf
 
         self.criterion = getattr(module_loss, config['loss'])
 
@@ -164,3 +180,26 @@ class Trainer:
 
             for key, value in log.items():
                 self.logger.info('    {:15s}: {}'.format(str(key), value))
+
+            if self.mnt_mode != 'off':
+                try:
+                    improved = (self.mnt_mode == 'min' and log[self.mnt_metric] <= self.mnt_best) or \
+                               (self.mnt_mode == 'max' and log[self.mnt_metric] >= self.mnt_best)
+                except KeyError:
+                    self.logger.warning("Warning: Metric '{}' is not found. "
+                                        "Model performance monitoring is disabled.".format(self.mnt_metric))
+                    self.mnt_mode = 'off'
+                    improved = False
+
+                if improved:
+                    self.mnt_best = log[self.mnt_metric]
+                    not_improved_count = 0
+                    self.logger.info("New best {}: {}!".format(self.mnt_metric, self.mnt_best))
+
+                else:
+                    not_improved_count += 1
+
+                if not_improved_count > self.early_stop:
+                    self.logger.info("Validation performance didn\'t improve for {} epochs. "
+                                     "Training stops.".format(self.early_stop))
+                    break

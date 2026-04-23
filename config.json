@@ -5,7 +5,7 @@
     "grad_clip": true,
     "grad_clip_val": 1.0,
 
-    "grad_accum_steps": 2,
+    "grad_accum_steps": 1,
 
     "optimizer": {
         "type": "AdamW",
@@ -19,7 +19,11 @@
         "OA", "AA"
     ],
 
-    "epochs": 20,
+    "trainer": {
+        "epochs": 20,
+        "monitor": "min val_loss",
+        "early_stop": 10
+    },
 
     "warmup": true,
     "warmup_scheduler": {
@@ -27,13 +31,13 @@
         "args": {
             "start_factor": 0.01,
             "end_factor": 1.0,
-            "total_iters": 5
+            "total_iters": 3
         }
     },
     "lr_scheduler": {
         "type": "CosineAnnealingLR",
         "args": {
-            "T_max": 15,
+            "T_max": 17,
             "eta_min": 1e-6
         }
     }
